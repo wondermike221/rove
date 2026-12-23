@@ -84,8 +84,17 @@ export function appendToIndex(
   pathPrefix: string[],
   pathLabelPrefix: string[],
 ): SearchIndex {
-  const newHaystack = [...index.haystack];
-  const newItems = [...index.items];
+  // Drop any previously-indexed descendants of this prefix so re-loading an
+  // uncached lazy directory replaces its entries instead of duplicating them.
+  const isDescendant = (path: string[]) =>
+    path.length > pathPrefix.length && pathPrefix.every((seg, i) => path[i] === seg);
+  const newHaystack: string[] = [];
+  const newItems: typeof index.items = [];
+  index.items.forEach((item, i) => {
+    if (isDescendant(item.path)) return;
+    newItems.push(item);
+    newHaystack.push(index.haystack[i]);
+  });
   traverseNode(subtree, pathPrefix, pathLabelPrefix, newHaystack, newItems);
   return { haystack: newHaystack, items: newItems };
 }

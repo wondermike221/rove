@@ -26,6 +26,45 @@ const nav = init({
     palettePin: 'top',
   },
   tree: {
+    imperative: {
+      type: 'directory',
+      label: 'Imperative prompt / confirm',
+      children: {
+        promptDemo: {
+          type: 'action',
+          label: 'prompt(): multi-field form',
+          action: async () => {
+            const values = await nav.prompt(
+              [
+                { key: 'name', label: 'Name', inputType: 'text', required: true },
+                { key: 'note', label: 'Note', inputType: 'textarea' },
+                { key: 'carrier', label: 'Carrier', inputType: 'select', options: ['T-Mobile', 'AT&T', 'Verizon'] },
+                { key: 'urgent', label: 'Urgent', inputType: 'checkbox' },
+              ],
+              { title: 'Demo prompt' },
+            );
+            log(`prompt() → ${JSON.stringify(values)}`);
+          },
+        },
+        confirmDemo: {
+          type: 'action',
+          label: 'confirm(): run / record only',
+          action: async () => {
+            const choice = await nav.confirm('This step changes the record. What now?', ['Run & record', 'Record only']);
+            log(`confirm() → ${JSON.stringify(choice)}`);
+          },
+        },
+        uncached: {
+          type: 'directory',
+          label: 'Uncached lazy dir (cache: false)',
+          cache: false,
+          load: async () => {
+            const stamp = new Date().toLocaleTimeString();
+            return { now: { type: 'action', label: `Loaded at ${stamp}`, action: () => log(stamp) } };
+          },
+        },
+      },
+    },
     app: {
       type: 'directory',
       label: 'App',

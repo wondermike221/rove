@@ -20,6 +20,42 @@ export interface ComponentInstance {
   hide(): void;
   toggle(): void;
   destroy(): void;
+  /**
+   * Imperatively ask the user for one or more values in a modal form.
+   * Resolves with a `{ [field.key]: value }` map on accept, or `null` on cancel.
+   * Works whether or not the palette/dir view is currently visible.
+   */
+  prompt(fields: PromptField[], options?: PromptOptions): Promise<PromptValues | null>;
+  /**
+   * Imperatively ask the user to pick one of several choices.
+   * Resolves with the chosen label, or `null` on cancel (Esc / backdrop click).
+   * Defaults to `['OK']` when `choices` is omitted.
+   */
+  confirm(message: string, choices?: string[], options?: PromptOptions): Promise<string | null>;
+}
+
+// ─── Imperative prompt types ───────────────────────────────────────────────
+
+export type PromptValue = string | boolean | string[];
+
+export type PromptValues = Record<string, PromptValue>;
+
+export interface PromptField {
+  /** Key used in the resolved values map. */
+  key: string;
+  label: string;
+  inputType: InputType;
+  /** Required for `select` / `select-multiple`. */
+  options?: string[];
+  defaultValue?: PromptValue;
+  placeholder?: string;
+  /** When true, Accept is disabled until the field has a non-empty value. */
+  required?: boolean;
+}
+
+export interface PromptOptions {
+  /** Heading shown above the fields / message. */
+  title?: string;
 }
 
 // ─── Node types ────────────────────────────────────────────────────────────
@@ -48,6 +84,12 @@ export interface DirectoryNodeItem {
    * Subsequent activations behave like a normal static directory.
    */
   load?: () => Promise<DirectoryNode>;
+  /**
+   * Set to `false` to re-run `load()` on every activation instead of caching
+   * the first result. Use for directories whose contents change at runtime
+   * (e.g. user-saved items, context-dependent suggestions). Default `true`.
+   */
+  cache?: boolean;
 }
 
 export interface ActionItem {
@@ -157,4 +199,17 @@ export interface SearchIndex {
 export type OverlayState =
   | { type: 'input'; item: InputItem; nodeKey: string; nodePath: string[] }
   | { type: 'loading'; label: string; cancel: () => void }
-  | { type: 'error'; message: string };
+  | { type: 'error'; message: string }
+  | {
+      type: 'form';
+      title?: string;
+      fields: PromptField[];
+      resolve: (values: PromptValues | null) => void;
+    }
+  | {
+      type: 'choice';
+      title?: string;
+      message: string;
+      choices: string[];
+      resolve: (choice: string | null) => void;
+    };

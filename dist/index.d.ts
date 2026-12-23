@@ -9,6 +9,18 @@ export declare interface ComponentInstance {
     hide(): void;
     toggle(): void;
     destroy(): void;
+    /**
+     * Imperatively ask the user for one or more values in a modal form.
+     * Resolves with a `{ [field.key]: value }` map on accept, or `null` on cancel.
+     * Works whether or not the palette/dir view is currently visible.
+     */
+    prompt(fields: PromptField[], options?: PromptOptions): Promise<PromptValues | null>;
+    /**
+     * Imperatively ask the user to pick one of several choices.
+     * Resolves with the chosen label, or `null` on cancel (Esc / backdrop click).
+     * Defaults to `['OK']` when `choices` is omitted.
+     */
+    confirm(message: string, choices?: string[], options?: PromptOptions): Promise<string | null>;
 }
 
 export declare interface ConsumerConfig {
@@ -46,6 +58,12 @@ export declare interface DirectoryNodeItem {
      * Subsequent activations behave like a normal static directory.
      */
     load?: () => Promise<DirectoryNode>;
+    /**
+     * Set to `false` to re-run `load()` on every activation instead of caching
+     * the first result. Use for directories whose contents change at runtime
+     * (e.g. user-saved items, context-dependent suggestions). Default `true`.
+     */
+    cache?: boolean;
 }
 
 export declare function init(config: ConsumerConfig): ComponentInstance;
@@ -61,6 +79,28 @@ export declare interface InputItem {
 }
 
 export declare type InputType = 'text' | 'textarea' | 'checkbox' | 'select' | 'select-multiple';
+
+export declare interface PromptField {
+    /** Key used in the resolved values map. */
+    key: string;
+    label: string;
+    inputType: InputType;
+    /** Required for `select` / `select-multiple`. */
+    options?: string[];
+    defaultValue?: PromptValue;
+    placeholder?: string;
+    /** When true, Accept is disabled until the field has a non-empty value. */
+    required?: boolean;
+}
+
+export declare interface PromptOptions {
+    /** Heading shown above the fields / message. */
+    title?: string;
+}
+
+export declare type PromptValue = string | boolean | string[];
+
+export declare type PromptValues = Record<string, PromptValue>;
 
 /**
  * A one-shot selection widget. Presents a list of string options and fires

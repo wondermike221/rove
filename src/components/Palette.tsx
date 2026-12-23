@@ -124,7 +124,10 @@ export default function Palette(props: PaletteProps) {
     if (item.type === 'action') {
       item.action();
       props.set('palette', (p) => ({ ...p, query: '', results: [], selectedIndex: 0 }));
-      requestAnimationFrame(() => inputRef?.focus());
+      requestAnimationFrame(() => {
+        // An action may have opened an imperative prompt/confirm — keep its focus.
+        if (props.state.palette.overlay === null) inputRef?.focus();
+      });
     } else if (item.type === 'input') {
       const stored = read<string | boolean | string[]>(props.keyPrefix, 'input', result.path.join('.'));
       const itemWithStored: InputItem = stored !== null ? { ...item, defaultValue: stored } : item;
@@ -138,7 +141,7 @@ export default function Palette(props: PaletteProps) {
     } else if (item.type === 'directory' && item.load) {
       // Lazy directory: load children, cache, inject as results so user sees them immediately
       const lazyItem = item;
-      if (lazyItem.children) {
+      if (lazyItem.children && lazyItem.cache !== false) {
         // Already loaded — show children directly as results
         const newIndex = appendToIndex(props.getIndex(), lazyItem.children, result.path, result.pathLabels);
         props.setIndex(newIndex);
@@ -151,14 +154,17 @@ export default function Palette(props: PaletteProps) {
           ranges: [],
         }));
         props.set('palette', (p) => ({ ...p, query: '', results: childResults, selectedIndex: 0 }));
-        requestAnimationFrame(() => inputRef?.focus());
+        requestAnimationFrame(() => {
+        // An action may have opened an imperative prompt/confirm — keep its focus.
+        if (props.state.palette.overlay === null) inputRef?.focus();
+      });
       } else {
         const loader = lazyItem.load!;
         let cancelled = false;
         props.set('palette', 'overlay', { type: 'loading', label: lazyItem.label, cancel: () => { cancelled = true; } });
         loader().then((subtree: DirectoryNode) => {
           if (cancelled) return;
-          lazyItem.children = subtree; // cache for future activations
+          if (lazyItem.cache !== false) lazyItem.children = subtree; // cache for future activations
           props.set('palette', 'overlay', null);
           const newIndex = appendToIndex(props.getIndex(), subtree, result.path, result.pathLabels);
           props.setIndex(newIndex);
@@ -171,7 +177,10 @@ export default function Palette(props: PaletteProps) {
             ranges: [],
           }));
           props.set('palette', (p) => ({ ...p, query: '', results: childResults, selectedIndex: 0 }));
-          requestAnimationFrame(() => inputRef?.focus());
+          requestAnimationFrame(() => {
+        // An action may have opened an imperative prompt/confirm — keep its focus.
+        if (props.state.palette.overlay === null) inputRef?.focus();
+      });
         }).catch((err: unknown) => {
           props.set('palette', 'overlay', { type: 'error', message: err instanceof Error ? err.message : 'Load failed.' });
         });

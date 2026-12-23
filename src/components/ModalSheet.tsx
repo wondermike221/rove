@@ -1,5 +1,9 @@
-import { createSignal, onCleanup, onMount, Show, Switch, Match } from 'solid-js';
-import type { InputItem, OverlayState } from '../types';
+import { createSignal, onCleanup, onMount, Show, Switch, Match, For } from 'solid-js';
+import { createStore } from 'solid-js/store';
+import type { InputItem, OverlayState, PromptField, PromptValue, PromptValues } from '../types';
+
+type FormOverlay = Extract<OverlayState, { type: 'form' }>;
+type ChoiceOverlay = Extract<OverlayState, { type: 'choice' }>;
 
 
 interface ModalSheetProps {
@@ -7,6 +11,8 @@ interface ModalSheetProps {
   keyPrefix: string;
   onAccept: (value: string | boolean | string[]) => void;
   onCancel: () => void;
+  /** Clears the overlay without resolving (used after form/choice resolve themselves). */
+  onClose: () => void;
 }
 
 function getFocusableElements(container: HTMLElement): HTMLElement[] {
@@ -94,6 +100,20 @@ export default function ModalSheet(props: ModalSheetProps) {
           <InputForm
             item={(props.overlay as { type: 'input'; item: InputItem; nodeKey: string; nodePath: string[] }).item}
             onAccept={props.onAccept}
+            onCancel={props.onCancel}
+          />
+        </Match>
+        <Match when={props.overlay.type === 'form'}>
+          <PromptForm
+            overlay={props.overlay as FormOverlay}
+            onDone={props.onClose}
+            onCancel={props.onCancel}
+          />
+        </Match>
+        <Match when={props.overlay.type === 'choice'}>
+          <ChoicePicker
+            overlay={props.overlay as ChoiceOverlay}
+            onDone={props.onClose}
             onCancel={props.onCancel}
           />
         </Match>
@@ -240,6 +260,191 @@ function InputForm(props: InputFormProps) {
         <button class="modal-btn modal-btn--primary" onClick={() => props.onAccept(value())}>
           Accept <kbd>Ctrl+Enter</kbd>
         </button>
+        <button class="modal-btn" onClick={props.onCancel}>
+          Cancel <kbd>Esc</kbd>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ─── Imperative prompt() form ──────────────────────────────────────────────
+
+function initialFieldValue(field: PromptField): PromptValue {
+  if (field.defaultValue !== undefined) return field.defaultValue;
+  if (field.inputType === 'checkbox') return false;
+  if (field.inputType === 'select-multiple') return [];
+  if (field.inputType === 'select') return field.options?.[0] ?? '';
+  return '';
+}
+
+function isEmpty(value: PromptValue): boolean {
+  if (typeof value === 'boolean') return false;
+  if (Array.isArray(value)) return value.length === 0;
+  return value.trim() === '';
+}
+
+interface PromptFormProps {
+  overlay: FormOverlay;
+  onDone: () => void;
+  onCancel: () => void;
+}
+
+function PromptForm(props: PromptFormProps) {
+  const initial: PromptValues = {};
+  for (const f of props.overlay.fields) initial[f.key] = initialFieldValue(f);
+  const [values, setValues] = createStore<PromptValues>(initial);
+
+  const missing = () =>
+    props.overlay.fields.filter((f) => f.required && isEmpty(values[f.key])).map((f) => f.label);
+
+  function submit() {
+    if (missing().length > 0) return;
+    const out: PromptValues = {};
+    for (const f of props.overlay.fields) {
+      const v = values[f.key];
+      out[f.key] = Array.isArray(v) ? [...v] : v;
+    }
+    props.overlay.resolve(out);
+    props.onDone();
+  }
+
+  function onKey(e: KeyboardEvent, singleLine: boolean) {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || singleLine)) {
+      e.preventDefault();
+      submit();
+    }
+  }
+
+  return (
+    <div class="modal-input">
+      <Show when={props.overlay.title}>
+        <div class="modal-title">{props.overlay.title}</div>
+      </Show>
+      <For each={props.overlay.fields}>
+        {(field) => (
+          <div class="modal-field">
+            <label class="modal-label">
+              {field.label}
+              <Show when={field.required}> *</Show>
+            </label>
+            <Switch>
+              <Match when={field.inputType === 'text'}>
+                <input
+                  type="text"
+                  class="modal-input-field"
+                  placeholder={field.placeholder ?? ''}
+                  value={values[field.key] as string}
+                  onInput={(e) => setValues(field.key, e.currentTarget.value)}
+                  onKeyDown={(e) => onKey(e, true)}
+                />
+              </Match>
+              <Match when={field.inputType === 'textarea'}>
+                <textarea
+                  class="modal-input-field modal-textarea"
+                  placeholder={field.placeholder ?? ''}
+                  value={values[field.key] as string}
+                  onInput={(e) => setValues(field.key, e.currentTarget.value)}
+                  onKeyDown={(e) => onKey(e, false)}
+                />
+              </Match>
+              <Match when={field.inputType === 'checkbox'}>
+                <input
+                  type="checkbox"
+                  class="modal-input-checkbox"
+                  checked={values[field.key] as boolean}
+                  onChange={(e) => setValues(field.key, e.currentTarget.checked)}
+                  onKeyDown={(e) => onKey(e, false)}
+                />
+              </Match>
+              <Match when={field.inputType === 'select'}>
+                <select
+                  class="modal-input-field"
+                  value={values[field.key] as string}
+                  onChange={(e) => setValues(field.key, e.currentTarget.value)}
+                  onKeyDown={(e) => onKey(e, false)}
+                >
+                  <For each={field.options ?? []}>{(opt) => <option value={opt}>{opt}</option>}</For>
+                </select>
+              </Match>
+              <Match when={field.inputType === 'select-multiple'}>
+                <select
+                  multiple
+                  class="modal-input-field"
+                  onChange={(e) =>
+                    setValues(field.key, Array.from(e.currentTarget.selectedOptions).map((o) => o.value))
+                  }
+                  onKeyDown={(e) => onKey(e, false)}
+                >
+                  <For each={field.options ?? []}>
+                    {(opt) => (
+                      <option value={opt} selected={(values[field.key] as string[]).includes(opt)}>
+                        {opt}
+                      </option>
+                    )}
+                  </For>
+                </select>
+              </Match>
+            </Switch>
+          </div>
+        )}
+      </For>
+      <div class="modal-actions">
+        <button
+          class="modal-btn modal-btn--primary"
+          disabled={missing().length > 0}
+          title={missing().length > 0 ? `Required: ${missing().join(', ')}` : ''}
+          onClick={submit}
+        >
+          Accept <kbd>Ctrl+Enter</kbd>
+        </button>
+        <button class="modal-btn" onClick={props.onCancel}>
+          Cancel <kbd>Esc</kbd>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ─── Imperative confirm() choice picker ────────────────────────────────────
+
+interface ChoicePickerProps {
+  overlay: ChoiceOverlay;
+  onDone: () => void;
+  onCancel: () => void;
+}
+
+function ChoicePicker(props: ChoicePickerProps) {
+  function choose(choice: string) {
+    props.overlay.resolve(choice);
+    props.onDone();
+  }
+
+  function onKey(e: KeyboardEvent) {
+    const n = Number.parseInt(e.key, 10);
+    if (!Number.isNaN(n) && n >= 1 && n <= props.overlay.choices.length) {
+      e.preventDefault();
+      choose(props.overlay.choices[n - 1]);
+    }
+  }
+
+  return (
+    <div class="modal-input" onKeyDown={onKey}>
+      <Show when={props.overlay.title}>
+        <div class="modal-title">{props.overlay.title}</div>
+      </Show>
+      <p class="modal-message">{props.overlay.message}</p>
+      <div class="modal-actions">
+        <For each={props.overlay.choices}>
+          {(choice, i) => (
+            <button
+              class={i() === 0 ? 'modal-btn modal-btn--primary' : 'modal-btn'}
+              onClick={() => choose(choice)}
+            >
+              {choice} <Show when={props.overlay.choices.length > 1}><kbd>{i() + 1}</kbd></Show>
+            </button>
+          )}
+        </For>
         <button class="modal-btn" onClick={props.onCancel}>
           Cancel <kbd>Esc</kbd>
         </button>

@@ -1,4 +1,12 @@
-import type { ComponentInstance, ConsumerConfig, DirectoryItem, DirectoryNode } from './types';
+import type {
+  ComponentInstance,
+  ConsumerConfig,
+  DirectoryItem,
+  DirectoryNode,
+  PromptField,
+  PromptOptions,
+  PromptValues,
+} from './types';
 import { resolveConfig } from './store/config';
 import { createAppStore } from './store/app-state';
 import { ShortcutRegistry } from './shortcuts/registry';
@@ -168,7 +176,33 @@ export function init(config: ConsumerConfig): ComponentInstance {
     if (state.visible) hide(); else show();
   }
 
+  // Any pending imperative prompt is cancelled (resolved null) when a new one opens.
+  function cancelPendingPrompt(): void {
+    const overlay = state.palette.overlay;
+    if (overlay?.type === 'form' || overlay?.type === 'choice') overlay.resolve(null);
+  }
+
+  function prompt(fields: PromptField[], options?: PromptOptions): Promise<PromptValues | null> {
+    for (const f of fields) {
+      if ((f.inputType === 'select' || f.inputType === 'select-multiple') && !f.options?.length) {
+        return Promise.reject(new Error(`Rove: prompt field '${f.key}' requires non-empty 'options'.`));
+      }
+    }
+    cancelPendingPrompt();
+    return new Promise((resolve) => {
+      set('palette', 'overlay', { type: 'form', title: options?.title, fields, resolve });
+    });
+  }
+
+  function confirm(message: string, choices: string[] = ['OK'], options?: PromptOptions): Promise<string | null> {
+    cancelPendingPrompt();
+    return new Promise((resolve) => {
+      set('palette', 'overlay', { type: 'choice', title: options?.title, message, choices, resolve });
+    });
+  }
+
   function destroy(): void {
+    cancelPendingPrompt();
     registry.destroy();
     document.removeEventListener('focusin', paletteBlurHandler, true);
     document.removeEventListener('mousedown', paletteBlurHandler, true);
@@ -182,7 +216,7 @@ export function init(config: ConsumerConfig): ComponentInstance {
   (window as unknown as Record<string, unknown>)[`__rove_set_${config.keyPrefix}`] = set;
   (window as unknown as Record<string, unknown>)[`__rove_host_${config.keyPrefix}`] = host;
 
-  return { show, hide, toggle, destroy };
+  return { show, hide, toggle, destroy, prompt, confirm };
 }
 
 // ─── Public re-exports ─────────────────────────────────────────────────────
@@ -198,6 +232,10 @@ export type {
   InputItem,
   InputType,
   SelectItem,
+  PromptField,
+  PromptOptions,
+  PromptValue,
+  PromptValues,
 } from './types';
 
 // ─── Userscript global ─────────────────────────────────────────────────────

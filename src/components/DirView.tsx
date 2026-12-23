@@ -243,10 +243,10 @@ export default function DirView(props: DirViewProps) {
     const ctx = ephemeralCtx();
 
     if (item.type === 'directory') {
-      if (item.children) {
+      if (item.children && (item.cache !== false || !item.load)) {
         navigateInto(key, item.children, item.label);
       } else if (item.load) {
-        handleLazyDirectoryActivation(key, item.label, item as { load: () => Promise<DirectoryNode>; children?: DirectoryNode });
+        handleLazyDirectoryActivation(key, item.label, item as { load: () => Promise<DirectoryNode>; children?: DirectoryNode; cache?: boolean });
       }
     } else if (item.type === 'action') {
       item.action();
@@ -302,13 +302,13 @@ export default function DirView(props: DirViewProps) {
     }
   }
 
-  function handleLazyDirectoryActivation(key: string, label: string, item: { load: () => Promise<DirectoryNode>; children?: DirectoryNode }) {
+  function handleLazyDirectoryActivation(key: string, label: string, item: { load: () => Promise<DirectoryNode>; children?: DirectoryNode; cache?: boolean }) {
     let cancelled = false;
     props.set('palette', 'overlay', { type: 'loading', label, cancel: () => { cancelled = true; } });
 
     item.load().then((subtree: DirectoryNode) => {
       if (cancelled) return;
-      item.children = subtree; // cache so subsequent activations skip the load
+      if (item.cache !== false) item.children = subtree; // cache so subsequent activations skip the load
       props.set('palette', 'overlay', null);
       navigateInto(key, subtree, label);
     }).catch((err: unknown) => {

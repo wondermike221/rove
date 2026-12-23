@@ -113,6 +113,10 @@ const STYLES = `
   font-size: 10px; opacity: 0.7; background: rgba(0,0,0,0.15);
   padding: 1px 4px; border-radius: 3px; font-family: monospace;
 }
+.modal-title { font-size: 14px; font-weight: 600; margin-bottom: 8px; }
+.modal-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.modal-message { margin: 0 0 4px; white-space: pre-wrap; line-height: 1.4; }
+.modal-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .modal-loading, .modal-error {
   display: flex; flex-direction: column; align-items: center;
   gap: 12px; padding: 8px 0; color: var(--rove-text);
@@ -197,6 +201,12 @@ function RootComponent(props: RootComponentProps) {
   }
 
   function handleOverlayCancel() {
+    const overlay = props.state.palette.overlay;
+    if (overlay?.type === 'form' || overlay?.type === 'choice') overlay.resolve(null);
+    props.set('palette', 'overlay', null);
+  }
+
+  function handleOverlayClose() {
     props.set('palette', 'overlay', null);
   }
 
@@ -221,6 +231,7 @@ function RootComponent(props: RootComponentProps) {
           keyPrefix={props.keyPrefix}
           onAccept={handleOverlayAccept}
           onCancel={handleOverlayCancel}
+          onClose={handleOverlayClose}
         />
       </Show>
       <Show when={debugMode()}>
