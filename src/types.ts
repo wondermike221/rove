@@ -160,6 +160,11 @@ export interface NavEntry {
   label: string;
   /** The directory contents at this level. */
   node: DirectoryNode;
+  /**
+   * Set for uncached lazy directories (`cache: false`): re-run to refresh
+   * `node` whenever the user returns to this level or acts inside it.
+   */
+  reload?: () => Promise<DirectoryNode>;
 }
 
 export interface NavigationState {

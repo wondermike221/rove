@@ -81,9 +81,30 @@ export default function DirView(props: DirViewProps) {
     return Math.max(1, Math.ceil(Object.keys(node).length / ITEMS_PER_PAGE));
   }
 
-  function navigateInto(key: string, node: DirectoryNode, label: string) {
-    const entry: NavEntry = { key, label, node };
+  function navigateInto(key: string, node: DirectoryNode, label: string, reload?: () => Promise<DirectoryNode>) {
+    const entry: NavEntry = { key, label, node, reload };
     props.set('nav', (n) => ({ ...n, history: [...n.history, entry], page: 1, totalPages: itemCount(node) }));
+  }
+
+  /**
+   * Re-load the current level if it is an uncached lazy directory, so lists
+   * reflect changes made elsewhere (e.g. an item deleted in a child level).
+   * Shows the previous contents until the load settles; ignored if the user
+   * has navigated away meanwhile.
+   */
+  function refreshCurrent() {
+    const entry = currentEntry();
+    if (!entry?.reload) return;
+    entry.reload().then((node) => {
+      if (currentEntry() !== entry) return;
+      const fresh: NavEntry = { ...entry, node };
+      props.set('nav', (n) => ({
+        ...n,
+        history: [...n.history.slice(0, -1), fresh],
+        page: Math.min(n.page, itemCount(node)),
+        totalPages: itemCount(node),
+      }));
+    }).catch(() => { /* keep showing the previous contents */ });
   }
 
   function exitEphemeral(ctx: EphemeralCtx) {
@@ -92,6 +113,7 @@ export default function DirView(props: DirViewProps) {
     props.set('nav', (n) => ({ ...n, history: returnHistory, page: 1, totalPages: itemCount(entry?.node ?? {}) }));
     setEphemeralCtx(null);
     containerRef?.focus();
+    refreshCurrent();
   }
 
   function navigateBack() {
@@ -107,6 +129,7 @@ export default function DirView(props: DirViewProps) {
     const newHistory = h.slice(0, -1);
     const parentEntry = newHistory[newHistory.length - 1];
     props.set('nav', (n) => ({ ...n, history: newHistory, page: 1, totalPages: itemCount(parentEntry?.node ?? {}) }));
+    refreshCurrent();
   }
 
   function navigateToBreadcrumb(index: number) {
@@ -119,6 +142,7 @@ export default function DirView(props: DirViewProps) {
     props.set('nav', (n) => ({ ...n, history: targetHistory, page: 1, totalPages: itemCount(entry?.node ?? {}) }));
     const ctx = ephemeralCtx();
     if (ctx && targetHistory.length <= ctx.returnHistoryLength) setEphemeralCtx(null);
+    refreshCurrent();
   }
 
   // ── Window persistence ───────────────────────────────────────────────────
@@ -249,8 +273,9 @@ export default function DirView(props: DirViewProps) {
         handleLazyDirectoryActivation(key, item.label, item as { load: () => Promise<DirectoryNode>; children?: DirectoryNode; cache?: boolean });
       }
     } else if (item.type === 'action') {
-      item.action();
+      const result: unknown = item.action();
       if (ctx) { ctx.onSelect?.(key, item); exitEphemeral(ctx); }
+      else if (currentEntry()?.reload) void Promise.resolve(result).finally(refreshCurrent);
     } else if (item.type === 'input') {
       activateInputItem(key, item);
     } else if (item.type === 'select') {
@@ -310,7 +335,7 @@ export default function DirView(props: DirViewProps) {
       if (cancelled) return;
       if (item.cache !== false) item.children = subtree; // cache so subsequent activations skip the load
       props.set('palette', 'overlay', null);
-      navigateInto(key, subtree, label);
+      navigateInto(key, subtree, label, item.cache === false ? () => item.load() : undefined);
     }).catch((err: unknown) => {
       props.set('palette', 'overlay', { type: 'error', message: err instanceof Error ? err.message : 'Load failed.' });
     });

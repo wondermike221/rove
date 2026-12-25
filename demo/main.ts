@@ -1,5 +1,9 @@
 import { init } from '../src/index';
 import { setDebugMode } from '../src/debug';
+import type { DirectoryNode } from '../src/types';
+
+/** Backing list for the uncached-dir demo — changes show up without reopening. */
+const demoItems: string[] = [];
 
 // ─── Log helper ─────────────────────────────────────────────────────────────
 
@@ -58,9 +62,30 @@ const nav = init({
           type: 'directory',
           label: 'Uncached lazy dir (cache: false)',
           cache: false,
+          // Re-loaded on entry, on Back into it, and after an action inside it.
           load: async () => {
             const stamp = new Date().toLocaleTimeString();
-            return { now: { type: 'action', label: `Loaded at ${stamp}`, action: () => log(stamp) } };
+            const node: DirectoryNode = {
+              now: { type: 'action', label: `Loaded at ${stamp}`, action: () => log(stamp) },
+              add: {
+                type: 'action',
+                label: `Add item (${demoItems.length} so far)`,
+                action: () => { demoItems.push(`Item ${demoItems.length + 1}`); },
+              },
+              manage: {
+                type: 'directory',
+                label: 'Remove last item…',
+                children: {
+                  pop: {
+                    type: 'action',
+                    label: 'Remove last item (then go Back)',
+                    action: () => { log(`removed ${demoItems.pop() ?? 'nothing'}`); },
+                  },
+                },
+              },
+            };
+            for (const item of demoItems) node[item] = { type: 'action', label: item, action: () => log(item) };
+            return node;
           },
         },
       },
