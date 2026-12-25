@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, Match, onCleanup, onMount, Show, Switch } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, Match, onCleanup, onMount, Show, Switch, untrack } from 'solid-js';
 import { debugMode } from '../debug';
 import type { AppState, DirectoryItem, DirectoryNode, InputItem, NavEntry, SelectItem } from '../types';
 import type { SetStoreFunction } from 'solid-js/store';
@@ -439,9 +439,38 @@ export default function DirView(props: DirViewProps) {
     });
   }
 
+  // ── Keep on screen ────────────────────────────────────────────────────────
+  // The saved position can come from a bigger screen (monitor unplugged,
+  // window resized). Pull the panel fully inside the viewport whenever it is
+  // shown or the viewport changes, shrinking it first if it no longer fits.
+
+  const VIEWPORT_MARGIN = 8;
+
+  function fitToViewport() {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const w = props.state.window;
+    const width = Math.max(MIN_WIDTH, Math.min(w.width, vw - VIEWPORT_MARGIN * 2));
+    const height = Math.max(MIN_HEIGHT, Math.min(w.height, vh - VIEWPORT_MARGIN * 2));
+    const x = Math.max(0, Math.min(w.x, vw - width));
+    const y = Math.max(0, Math.min(w.y, vh - height));
+    if (x !== w.x || y !== w.y || width !== w.width || height !== w.height) {
+      props.set('window', { x, y, width, height });
+    }
+  }
+
   // ── Visibility & focus ────────────────────────────────────────────────────
 
   const visible = createMemo(() => props.state.visible && props.state.mode === 'dir');
+
+  createEffect(() => {
+    if (!visible()) return;
+    // untrack: re-run only on show/hide, not on every position change.
+    untrack(fitToViewport);
+    const onViewportResize = () => fitToViewport();
+    window.addEventListener('resize', onViewportResize);
+    onCleanup(() => window.removeEventListener('resize', onViewportResize));
+  });
 
   createEffect(() => {
     if (visible() && props.state.palette.overlay === null && !inlineTextMode()) containerRef?.focus();
